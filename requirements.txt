@@ -1,0 +1,16 @@
+fastapi
+uvicorn
+websockets
+numpy<2
+opencv-python
+pillow
+dxcam
+paddleocr==2.7.3
+paddlepaddle-gpu==2.6.2
+google-genai
+pydantic
+pydantic-settings
+keyboard
+PyQt6
+python-dotenv
+

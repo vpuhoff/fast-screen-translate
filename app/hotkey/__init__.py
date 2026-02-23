@@ -1,0 +1,2 @@
+"""Global hotkey support."""
+
