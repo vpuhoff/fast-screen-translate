@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
 
 from app.config import Settings
 from app.models import OcrPhrase, TranslationItem
+
+logger = logging.getLogger(__name__)
 
 
 class TranslationResultModel(BaseModel):
@@ -52,17 +55,38 @@ class GeminiTranslationService:
     def _translate_sync(self, phrases: list[OcrPhrase]) -> list[TranslationItem]:
         self._ensure_client()
         prompt = self._build_prompt(phrases)
+        logger.info("Gemini translate: requested model=%s phrases=%d", self._settings.gemini_model, len(phrases))
 
         config = self._types.GenerateContentConfig(
             response_mime_type="application/json",
             temperature=0.2,
             max_output_tokens=4096,
         )
-        response = self._client.models.generate_content(
-            model=self._settings.gemini_model,
-            contents=prompt,
-            config=config,
-        )
+        candidate_models = [self._settings.gemini_model, "gemini-2.5-flash", "gemini-2.5-flash-lite"]
+        # Убираем дубли, сохраняя порядок.
+        candidate_models = list(dict.fromkeys(candidate_models))
+
+        last_error: Exception | None = None
+        response = None
+        for model_name in candidate_models:
+            try:
+                response = self._client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=config,
+                )
+                if model_name != self._settings.gemini_model:
+                    logger.warning("Gemini model fallback: %s -> %s", self._settings.gemini_model, model_name)
+                break
+            except Exception as exc:
+                last_error = exc
+                if "NOT_FOUND" in str(exc) or "not found" in str(exc).lower():
+                    logger.warning("Gemini model unavailable: %s", model_name)
+                    continue
+                raise
+
+        if response is None:
+            raise RuntimeError(f"Не удалось вызвать Gemini models: {last_error}") from last_error
         if not response.text:
             raise RuntimeError("Gemini вернул пустой ответ.")
 

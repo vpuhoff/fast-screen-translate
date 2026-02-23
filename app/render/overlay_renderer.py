@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from io import BytesIO
-from textwrap import wrap
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -19,6 +18,24 @@ class OverlayRenderer:
         xs = [p[0] for p in bbox]
         ys = [p[1] for p in bbox]
         return min(xs), min(ys), max(xs), max(ys)
+
+    @staticmethod
+    def _wrap_text_by_words(text: str, rect_w: int, font: ImageFont.FreeTypeFont) -> list[str]:
+        words = [w for w in text.split() if w]
+        if not words:
+            return [text]
+
+        lines: list[str] = []
+        current = words[0]
+        for word in words[1:]:
+            candidate = f"{current} {word}"
+            if int(font.getlength(candidate)) <= rect_w:
+                current = candidate
+            else:
+                lines.append(current)
+                current = word
+        lines.append(current)
+        return lines
 
     @staticmethod
     def _fit_text(
@@ -39,9 +56,7 @@ class OverlayRenderer:
         while low <= high:
             mid = (low + high) // 2
             font = ImageFont.truetype(font_path, mid)
-            avg_char_w = max(1, int(font.getlength("M")))
-            max_chars_per_line = max(1, rect_w // avg_char_w)
-            lines = wrap(text, width=max_chars_per_line, break_long_words=True)
+            lines = OverlayRenderer._wrap_text_by_words(text=text, rect_w=rect_w, font=font)
             sample = "\n".join(lines)
             bbox = draw.multiline_textbbox((0, 0), sample, font=font, align="center", spacing=2)
             width = bbox[2] - bbox[0]

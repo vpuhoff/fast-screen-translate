@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     ocr_max_dimension: int = 1920
     use_gpu: bool = True
     paddle_dll_path: str = Field(default="", alias="PADDLE_DLL_PATH")
+    ocr_merge_adjacent: bool = True
+    ocr_merge_gap_px: int = 8
 
     # Translation
     gemini_api_key: str = Field(default="", alias="GEMINI_API_KEY")
@@ -27,6 +29,7 @@ class Settings(BaseSettings):
     target_language: str = "ru"
     translate_timeout_sec: float = 25.0
     translate_retries: int = 2
+    translate_min_words: int = 2
 
     # Rendering
     font_path: str = "C:/Windows/Fonts/arial.ttf"

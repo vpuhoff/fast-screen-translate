@@ -69,7 +69,7 @@ async def async_main() -> None:
     ocr = PaddleOcrService(settings)
     translator = GeminiTranslationService(settings)
     renderer = OverlayRenderer(settings)
-    orchestrator = AppOrchestrator(capture, ocr, translator, renderer, hub, overlay)
+    orchestrator = AppOrchestrator(capture, ocr, translator, renderer, hub, overlay, settings)
 
     server_task = asyncio.create_task(run_server(settings, hub))
 
