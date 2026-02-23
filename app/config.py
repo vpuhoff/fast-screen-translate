@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -23,8 +23,11 @@ class Settings(BaseSettings):
     ocr_merge_gap_px: int = 8
 
     # Translation
+    translation_provider: str = "gemini"
     gemini_api_key: str = Field(default="", alias="GEMINI_API_KEY")
     gemini_model: str = "gemini-2.5-flash"
+    deepl_api_key: str = Field(default="", alias="DEEPL_API_KEY")
+    deepl_api_url: str = "https://api-free.deepl.com/v2/translate"
     source_language: str = "auto"
     target_language: str = "ru"
     translate_timeout_sec: float = 25.0
@@ -43,10 +46,21 @@ class Settings(BaseSettings):
     client_crop_widescreen: bool = True
     client_target_aspect_ratio: float = 16.0 / 9.0
 
+    @field_validator("translation_provider", mode="before")
+    @classmethod
+    def normalize_provider(cls, value: str, info: ValidationInfo) -> str:  # noqa: ARG003
+        return str(value or "gemini").strip().lower()
+
     @model_validator(mode="after")
     def validate_required(self) -> "Settings":
-        if not self.gemini_api_key.strip():
+        if self.translation_provider not in {"gemini", "deepl"}:
+            raise ValueError("TRANSLATION_PROVIDER должен быть 'gemini' или 'deepl'.")
+
+        if self.translation_provider == "gemini" and not self.gemini_api_key.strip():
             raise ValueError("GEMINI_API_KEY не задан. Укажите его в .env или окружении.")
+
+        if self.translation_provider == "deepl" and not self.deepl_api_key.strip():
+            raise ValueError("DEEPL_API_KEY не задан. Укажите его в .env или окружении.")
         return self
 
 

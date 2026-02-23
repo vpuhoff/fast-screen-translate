@@ -1,12 +1,12 @@
 # Fast Screen Translate
 
-Десктоп-приложение для Windows: по горячей клавише делает скриншот, распознает текст через GPU OCR, переводит батчем через Gemini и транслирует результат в браузер по WebSocket.
+Десктоп-приложение для Windows: по горячей клавише делает скриншот, распознает текст через GPU OCR, переводит батчем (Gemini или DeepL) и транслирует результат в браузер по WebSocket.
 
 ## Возможности MVP
 
 - Захват кадра через `DXcam`.
 - OCR через `PaddleOCR` + `paddlepaddle-gpu`.
-- Один батч-запрос перевода в Gemini JSON mode.
+- Один батч-запрос перевода через Gemini JSON mode или DeepL API.
 - Отрисовка перевода поверх оригинала: черная плашка + адаптивный размер шрифта.
 - Прозрачный `PyQt6` индикатор прогресса (topmost, click-through).
 - Локальный `FastAPI` сервер и WebSocket-трансляция кадра в LAN.
@@ -18,7 +18,9 @@
    ```bash
    pip install -r requirements.txt
    ```
-3. Создайте `.env` из `.env.example` и укажите `GEMINI_API_KEY`.
+3. Создайте `.env` из `.env.example` и выберите провайдер перевода:
+   - `TRANSLATION_PROVIDER=gemini` и `GEMINI_API_KEY=...`
+   - или `TRANSLATION_PROVIDER=deepl` и `DEEPL_API_KEY=...`
 4. Запустите:
    ```bash
    python -m app.main
@@ -33,7 +35,10 @@
 
 Ключевые параметры:
 
-- `GEMINI_API_KEY` — API ключ Gemini.
+- `TRANSLATION_PROVIDER` — `gemini` или `deepl`.
+- `GEMINI_API_KEY` — API ключ Gemini (если выбран Gemini).
+- `DEEPL_API_KEY` — API ключ DeepL (если выбран DeepL).
+- `DEEPL_API_URL` — endpoint DeepL (`https://api-free.deepl.com/v2/translate` для Free).
 - `HOST`/`PORT` — адрес локального сервера.
 - `OCR_LANGUAGE` — язык OCR модели.
 - `SOURCE_LANGUAGE` и `TARGET_LANGUAGE` — направление перевода.

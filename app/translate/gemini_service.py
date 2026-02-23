@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from urllib import error as urlerror
+from urllib import request
 from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
@@ -53,6 +55,8 @@ class GeminiTranslationService:
         )
 
     def _translate_sync(self, phrases: list[OcrPhrase]) -> list[TranslationItem]:
+        if self._settings.translation_provider == "deepl":
+            return self._translate_with_deepl_sync(phrases)
         self._ensure_client()
         prompt = self._build_prompt(phrases)
         logger.info("Gemini translate: requested model=%s phrases=%d", self._settings.gemini_model, len(phrases))
@@ -93,6 +97,55 @@ class GeminiTranslationService:
         parsed = TranslationResponseModel.model_validate_json(response.text)
         return [TranslationItem(id=item.id, translated_text=item.translated_text) for item in parsed.translations]
 
+    def _normalize_deepl_lang(self, lang: str) -> str:
+        code = (lang or "").strip()
+        if not code:
+            return ""
+        if code.lower() == "auto":
+            return ""
+        return code.replace("_", "-").upper()
+
+    def _translate_with_deepl_sync(self, phrases: list[OcrPhrase]) -> list[TranslationItem]:
+        logger.info("DeepL translate: phrases=%d", len(phrases))
+        payload: dict[str, Any] = {
+            "text": [p.text for p in phrases],
+            "target_lang": self._normalize_deepl_lang(self._settings.target_language),
+        }
+        source_lang = self._normalize_deepl_lang(self._settings.source_language)
+        if source_lang:
+            payload["source_lang"] = source_lang
+
+        req = request.Request(
+            self._settings.deepl_api_url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": f"DeepL-Auth-Key {self._settings.deepl_api_key}",
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            with request.urlopen(req, timeout=self._settings.translate_timeout_sec) as resp:
+                body = resp.read().decode("utf-8")
+        except urlerror.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            raise RuntimeError(f"DeepL HTTP {exc.code}: {detail}") from exc
+        except urlerror.URLError as exc:
+            raise RuntimeError(f"DeepL connection error: {exc}") from exc
+
+        data = json.loads(body)
+        items = data.get("translations", [])
+        if len(items) != len(phrases):
+            logger.warning("DeepL response size mismatch: got=%d expected=%d", len(items), len(phrases))
+
+        out: list[TranslationItem] = []
+        for phrase, item in zip(phrases, items):
+            translated_text = str(item.get("text", "")).strip()
+            if not translated_text:
+                translated_text = phrase.text
+            out.append(TranslationItem(id=phrase.id, translated_text=translated_text))
+        return out
+
     async def translate_batch(self, phrases: list[OcrPhrase]) -> list[TranslationItem]:
         if not phrases:
             return []
@@ -106,5 +159,5 @@ class GeminiTranslationService:
                 )
             except (ValidationError, json.JSONDecodeError, RuntimeError, asyncio.TimeoutError) as exc:
                 errors.append(exc)
-        raise RuntimeError(f"Не удалось получить валидный перевод от Gemini: {errors[-1]}") from errors[-1]
+        raise RuntimeError(f"Не удалось получить валидный перевод ({self._settings.translation_provider}): {errors[-1]}") from errors[-1]
 
